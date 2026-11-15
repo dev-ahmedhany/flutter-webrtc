@@ -104,7 +104,7 @@
           if (error) {
             result([FlutterError
                 errorWithCode:@"CreateOfferFailed"
-                      message:[NSString stringWithFormat:@"Error %@", error.userInfo[@"error"]]
+                      message:[NSString stringWithFormat:@"Error %@", error.localizedDescription]
                       details:nil]);
           } else {
             NSString* type = [RTCSessionDescription stringForType:sdp.type];
@@ -122,7 +122,7 @@
            if (error) {
              result([FlutterError
                  errorWithCode:@"CreateAnswerFailed"
-                       message:[NSString stringWithFormat:@"Error %@", error.userInfo[@"error"]]
+                       message:[NSString stringWithFormat:@"Error %@", error.localizedDescription]
                        details:nil]);
            } else {
              NSString* type = [RTCSessionDescription stringForType:sdp.type];
