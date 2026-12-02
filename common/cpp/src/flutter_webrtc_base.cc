@@ -3,6 +3,7 @@
 #include "flutter_data_channel.h"
 #include "flutter_peerconnection.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "helper.h"
@@ -136,6 +137,47 @@ void FlutterWebRTCBase::RemoveMediaTrackForId(const std::string& id) {
   auto it = local_tracks_.find(id);
   if (it != local_tracks_.end())
     local_tracks_.erase(it);
+  RemoveVideoSourceForId(id);
+}
+
+bool FlutterWebRTCBase::AddVideoProcessor(const std::string& track_id,
+                                          RTCVideoProcessor* processor) {
+  auto it = video_sources_.find(track_id);
+  if (it == video_sources_.end() || !processor)
+    return false;
+  auto& processors = it->second.processors;
+  if (std::find(processors.begin(), processors.end(), processor) ==
+      processors.end()) {
+    processors.push_back(processor);
+    it->second.source->AddProcessor(processor);
+  }
+  return true;
+}
+
+bool FlutterWebRTCBase::RemoveVideoProcessor(const std::string& track_id,
+                                             RTCVideoProcessor* processor) {
+  auto it = video_sources_.find(track_id);
+  if (it == video_sources_.end())
+    return false;
+  auto& processors = it->second.processors;
+  auto found = std::find(processors.begin(), processors.end(), processor);
+  if (found == processors.end())
+    return false;
+  processors.erase(found);
+  it->second.source->RemoveProcessor(processor);
+  return true;
+}
+
+void FlutterWebRTCBase::RemoveVideoSourceForId(const std::string& track_id) {
+  auto it = video_sources_.find(track_id);
+  if (it == video_sources_.end())
+    return;
+  // The source can outlive this entry through a peer connection sender, so
+  // detach the processors here or the source would keep calling them after
+  // their owner frees them.
+  for (auto processor : it->second.processors)
+    it->second.source->RemoveProcessor(processor);
+  video_sources_.erase(it);
 }
 
 FlutterPeerConnectionObserver* FlutterWebRTCBase::PeerConnectionObserversForId(
@@ -309,11 +351,10 @@ bool FlutterWebRTCBase::CreateIceServers(const EncodableList& iceServersArray,
 
 bool FlutterWebRTCBase::ParseRTCConfiguration(const EncodableMap& map,
                                               RTCConfiguration& conf) {
-  // WARP also marks the packets with DSCP; the field trial that carries the
-  // DTLS handshake in the STUN exchange was applied by
-  // EnsureWebRTCInitialized(). An explicit `enableDscp` below still wins.
+  // Enable SNAP (SCTP INIT in SDP), part of WARP.
+  // see https://www.ietf.org/archive/id/draft-hancke-tsvwg-snap-00.html
   if (warp_enabled_) {
-    conf.enable_dscp = true;
+    conf.enable_sctp_snap = true;
   }
 
   auto it = map.find(EncodableValue("iceServers"));
@@ -412,6 +453,7 @@ void FlutterWebRTCBase::RemoveTracksForId(const std::string& id) {
   auto it = local_tracks_.find(id);
   if (it != local_tracks_.end())
     local_tracks_.erase(it);
+  RemoveVideoSourceForId(id);
 }
 
 libwebrtc::scoped_refptr<libwebrtc::RTCRtpSender>
